@@ -1,5 +1,11 @@
 version: "3.9"
 
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg2://avito:avito@db:5432/avitophones
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/1
+  REDIS_URL: redis://redis:6379/2
+
 services:
   db:
     image: postgres:16-alpine
@@ -25,9 +31,7 @@ services:
   api:
     build: .
     environment:
-      DATABASE_URL: postgresql+psycopg2://avito:avito@db:5432/avitophones
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *app-env
     depends_on:
       db:
         condition: service_healthy
@@ -39,9 +43,7 @@ services:
   worker:
     build: .
     environment:
-      DATABASE_URL: postgresql+psycopg2://avito:avito@db:5432/avitophones
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *app-env
     command: celery -A app.tasks.celery_app worker --loglevel=info
     depends_on:
       db:
@@ -52,9 +54,7 @@ services:
   beat:
     build: .
     environment:
-      DATABASE_URL: postgresql+psycopg2://avito:avito@db:5432/avitophones
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *app-env
     command: celery -A app.tasks.celery_app beat --loglevel=info
     depends_on:
       db:

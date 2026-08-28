@@ -7,14 +7,21 @@ from app.models import SellerType
 from app.schemas import RawListing, RawSeller, SearchRequest
 
 MODELS = [
-    "iPhone 12",
-    "iPhone 13",
-    "iPhone 13 Pro",
-    "iPhone 14",
-    "Samsung Galaxy S22",
-    "Samsung Galaxy S23 Ultra",
+    ("iPhone", "iPhone 12"),
+    ("iPhone", "iPhone 13"),
+    ("iPhone", "iPhone 13 Pro"),
+    ("iPhone", "iPhone 14"),
+    ("Samsung", "Samsung Galaxy S22"),
+    ("Samsung", "Samsung Galaxy S23 Ultra"),
+    ("Xiaomi", "Xiaomi 13"),
+    ("Google", "Google Pixel 7"),
 ]
-CONDITIONS = ["как новый", "рабочее состояние", "мелкие царапины", "требует ремонта"]
+CONDITIONS = [
+    ("excellent", "как новый"),
+    ("good", "рабочее состояние"),
+    ("fair", "удовлетворительное состояние"),
+    ("parts", "на запчасти"),
+]
 CITIES = ["Москва", "Санкт-Петербург", "Краснодар", "Екатеринбург"]
 
 
@@ -22,7 +29,10 @@ class MockProvider:
     """Deterministic in-memory listing generator used for local dev, demos
     and tests, so the pipeline can be exercised end-to-end without a paid
     third-party data provider or scraping avito.ru directly (see
-    RestAppProvider for a real integration).
+    RestAppProvider/ApifyProvider/AvitoOfficialProvider for real
+    integrations). Field shape mirrors what a real provider would return
+    (brand/model split, condition_key enum) so the frontend prototype's
+    data contract is satisfied identically by mock and real data.
     """
 
     def search(self, params: SearchRequest) -> list[RawListing]:
@@ -31,8 +41,11 @@ class MockProvider:
 
         results: list[RawListing] = []
         for i in range(limit):
-            chosen_model = params.model or MODELS[i % len(MODELS)]
+            brand, model = MODELS[i % len(MODELS)]
+            if params.model:
+                brand, model = params.model, params.model
             chosen_city = params.city or CITIES[i % len(CITIES)]
+            condition_key, condition_text = CONDITIONS[i % len(CONDITIONS)]
 
             price = base_price + Decimal(i * 137 % 5000)
             if params.price_max is not None:
@@ -40,12 +53,11 @@ class MockProvider:
 
             results.append(
                 RawListing(
-                    avito_id=f"mock-{chosen_model}-{chosen_city}-{i}".replace(" ", "_"),
+                    avito_id=f"mock-{model}-{chosen_city}-{i}".replace(" ", "_"),
                     url=f"https://www.avito.ru/mock/{i}",
-                    title=f"{chosen_model}, {CONDITIONS[i % len(CONDITIONS)]}",
+                    title=f"{model}, {condition_text}",
                     description=(
-                        f"Продаю {chosen_model}. {CONDITIONS[i % len(CONDITIONS)]}. "
-                        "IMEI на фото в настройках."
+                        f"Продаю {model}. {condition_text}. IMEI на фото в настройках."
                     ),
                     category="Телефоны",
                     price=price,
@@ -58,10 +70,12 @@ class MockProvider:
                         rating=Decimal("4.5"),
                         reviews_count=i % 20,
                     ),
-                    model=chosen_model,
+                    brand=brand,
+                    model=model,
                     storage_gb=params.storage_gb or [64, 128, 256][i % 3],
                     color=["черный", "белый", "графит"][i % 3],
-                    condition=CONDITIONS[i % len(CONDITIONS)],
+                    condition=condition_text,
+                    condition_key=condition_key,
                     images=[f"https://images.avito.st/mock/{i}.jpg"],
                     delivery_available=bool(i % 2),
                     posted_at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=i),

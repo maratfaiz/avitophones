@@ -10,7 +10,7 @@ client = TestClient(app)
 
 
 def test_stats_empty_returns_empty_items():
-    response = client.get("/api/stats")
+    response = client.get("/api/v1/stats")
     assert response.status_code == 200
     assert response.json()["items"] == []
 
@@ -31,7 +31,7 @@ def test_stats_groups_by_model_and_city(db_session):
         )
     db_session.commit()
 
-    response = client.get("/api/stats", params={"model": "iPhone 13", "city": "Москва"})
+    response = client.get("/api/v1/stats", params={"model": "iPhone 13", "city": "Москва"})
     body = response.json()
     assert body["items"][0]["count"] == 2
     assert Decimal(str(body["items"][0]["avg_price"])) == Decimal("32000.00")

@@ -11,7 +11,7 @@ from app.db import get_db
 from app.models import Listing, ListingCheck
 from app.schemas import ListingDetailOut, ListingListResponse, ListingOut
 
-router = APIRouter(prefix="/api/listings", tags=["listings"])
+router = APIRouter(prefix="/api/v1/listings", tags=["listings"])
 
 SORT_FIELDS = {
     "price": Listing.price,
@@ -29,7 +29,9 @@ SORT_FIELDS = {
 def list_listings(
     db: Session = Depends(get_db),
     city: str | None = None,
+    brand: str | None = None,
     model: str | None = None,
+    condition_key: str | None = None,
     storage_gb: int | None = None,
     price_min: Decimal | None = None,
     price_max: Decimal | None = None,
@@ -45,8 +47,12 @@ def list_listings(
 
     if city:
         stmt = stmt.where(Listing.city == city)
+    if brand:
+        stmt = stmt.where(Listing.brand == brand)
     if model:
         stmt = stmt.where(Listing.model == model)
+    if condition_key:
+        stmt = stmt.where(Listing.condition_key == condition_key)
     if storage_gb:
         stmt = stmt.where(Listing.storage_gb == storage_gb)
     if price_min is not None:

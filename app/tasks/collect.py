@@ -10,6 +10,7 @@ from app.db import SessionLocal
 from app.models import CollectionJob, JobStatus, SavedFilter
 from app.schemas import SearchRequest
 from app.services.dedup import upsert_listing
+from app.services.search_cache import get_cached_search, set_cached_search
 from app.tasks.celery_app import celery_app
 from app.tasks.checks import check_listing
 
@@ -36,7 +37,12 @@ def run_collection_job(job_id: str) -> int:
         try:
             params = SearchRequest(**job.params)
             provider = get_provider()
-            raw_listings = provider.search(params)
+            provider_name = type(provider).__name__
+
+            raw_listings = get_cached_search(provider_name, params)
+            if raw_listings is None:
+                raw_listings = provider.search(params)
+                set_cached_search(provider_name, params, raw_listings)
 
             saved = 0
             for raw in raw_listings:
