@@ -11,7 +11,7 @@ from app.db import get_db
 from app.models import Listing
 from app.schemas import StatsItem, StatsResponse
 
-router = APIRouter(prefix="/api/stats", tags=["stats"])
+router = APIRouter(prefix="/api/v1/stats", tags=["stats"])
 
 
 @router.get("", response_model=StatsResponse)

@@ -1,175 +1,226 @@
-# AvitoPhones — backend API и архитектура
+# AvitoPhones (PhoneScout) — backend
 
-Бэкенд для сервиса перекупов: собирает объявления о телефонах, оценивает их
-по чек-листу качества и считает потенциальную прибыль относительно рыночной
-цены. Соответствует ТЗ из `docs`-промта «Code»: REST API, асинхронный
-пайплайн сбора данных с дедупликацией, юнит-тесты ключевой логики, CI/CD.
+Бэкенд сервиса анализа объявлений Авито для перекупов телефонов: асинхронный
+сбор объявлений с дедупликацией, «Price Engine» (Market Price → Expected
+Sale Price → Maximum Buy Price → Deal Score → Liquidity Score), двухуровневая
+проверка IMEI, эвристический анализ текста объявления на риски, JWT-аутентификация
+с ролями user/admin, подписки на Telegram/email-уведомления, биллинг-заглушка,
+админ-панель, rate limiting и полный REST API с автогенерируемой OpenAPI-схемой.
+
+## Executive Summary
+
+Сервис построен как монолитный backend на **FastAPI + PostgreSQL + Celery/Redis**
+(Python выбран, а не Node.js/TypeScript, из-за более прямой интеграции с
+будущими ML-компонентами — анализ фото объявлений, классификация рисков —
+и потому что весь прототип фронтенда уже описывает предметную область в
+терминах, которые естественно ложатся на Pydantic-модели и SQLAlchemy).
+Источник объявлений спрятан за интерфейсом `ListingProvider` (Strategy):
+по умолчанию используется детерминированный `MockProvider`, реальные
+интеграции (`RestAppProvider`, `ApifyProvider`) и явно нерабочий
+`AvitoOfficialProvider` (у Авито нет публичного API поиска чужих объявлений)
+подключаются через конфиг `LISTING_PROVIDER` без изменения вызывающего кода.
+Все тяжёлые и внешние операции — сбор объявлений, расчёт чек-листа/цен,
+IMEI-проверки, рассылка уведомлений — вынесены в Celery-задачи, поэтому HTTP
+API остаётся быстрым и синхронным везде, где это не противоречит здравому
+смыслу (сам поиск/листинг не требует авторизации, чтобы страницы результатов
+открывались сразу, как в прототипе интерфейса).
+
+Ключевое расчётное ядро — «Price Engine» (`app/services/price_engine.py`):
+для каждого объявления вычисляется взвешенная медианная рыночная цена
+(вес зависит от давности, региона, объёма памяти и состояния — как и
+требовалось), из неё — ожидаемая цена продажи и максимальная цена закупки, и
+итоговый Deal Score, комбинирующий ROI и Liquidity Score (последний —
+эвристика по популярности модели и отклонению цены от рынка, поскольку
+данных о реальном времени продажи конкурентов нет). Все коэффициенты вынесены
+в `app/config.py`/`.env`, а не зашиты в код. Расчёт можно получить как по
+одному объявлению (`GET /api/v1/deal/{id}`), так и пакетно (CSV-экспорт в
+админ-панели).
+
+Всё, что явно допускалось техзаданием оставить заглушкой (реальный биллинг-
+провайдер, ML-анализ фотографий, официальный Avito API, Apify-актор,
+Terraform-развёртывание), реализовано как честный интерфейс с рабочим
+контрактом и явным `NotImplementedError`/логированием вместо тихого обмана —
+см. раздел «Известные ограничения» внизу.
 
 ## Стек
 
-- **API**: FastAPI + Pydantic v2, sync SQLAlchemy 2.0
-- **БД**: PostgreSQL (продакшн) / SQLite (тесты — та же кодовая база, без docker)
-- **Миграции**: Alembic
-- **Очередь задач**: Celery + Redis (брокер и result backend)
-- **Тесты**: pytest, `task_always_eager` для Celery — пайплайн проверяется без брокера
-- **CI/CD**: GitHub Actions — lint → test → build → deploy (dev, GHCR)
+- **API**: FastAPI + Pydantic v2, синхронный SQLAlchemy 2.0
+- **БД**: PostgreSQL (продакшн) / SQLite (тесты — тот же код, без Docker)
+- **Миграции**: Alembic (`0001_initial`, `0002_auth_price_engine_imei`)
+- **Очередь**: Celery + Redis (брокер/result backend); отдельный Redis DB
+  под короткоживущий кэш результатов поиска
+- **Аутентификация**: JWT (`pyjwt`), пароли — `bcrypt`, роли `user`/`admin`
+- **Тесты**: pytest, `CELERY_TASK_ALWAYS_EAGER=true` — весь асинхронный
+  пайплайн (сбор, проверки, IMEI, уведомления) прогоняется синхронно без
+  поднятия Postgres/Redis
+- **CI/CD**: GitHub Actions — lint → test → migration check → build → deploy
+  (`:dev`-образ в GHCR)
 
 ## Архитектура
 
 ```mermaid
 flowchart LR
-    Client[Клиент / фронтенд] -->|REST| API[FastAPI]
-    API -->|job_id| Client
+    Client[Клиент / фронтенд] -->|REST + JWT| API[FastAPI]
     API --> DB[(PostgreSQL)]
-    API -->|.delay| Broker[(Redis)]
-    Beat[Celery beat: раз в N сек] -->|dispatch_active_filters| Broker
+    API -->|.delay| Broker[(Redis: broker)]
+    API -->|search cache| Cache[(Redis: cache)]
+    Beat[Celery beat] -->|dispatch_active_filters| Broker
+    Beat -->|dispatch_notifications| Broker
     Broker --> Worker[Celery worker]
-    Worker -->|run_collection_job| Provider[Provider: Mock / RestApp / Apify]
-    Provider --> Worker
+    Worker -->|run_collection_job| Provider[Provider: Mock/RestApp/Apify]
     Worker -->|upsert по avito_id| DB
-    Worker -->|check_listing.delay на каждое объявление| Broker
-    Broker --> Worker
-    Worker -->|OCR/IMEI/iCloud + score + profit| DB
-    Client -->|GET /api/listings| API
+    Worker -->|check_listing + Price Engine| DB
+    Worker -->|run_imei_check tier1/tier2| ImeiProvider[IMEI provider: Mock/imei.org]
+    Worker -->|Telegram/email| Sender[NotificationSender]
 ```
 
-Ключевое архитектурное решение: **источник данных абстрагирован интерфейсом
-`ListingProvider`** (`app/collectors/base.py`). Реальный скрейпинг avito.ru
-нарушает Условия использования и robots.txt, поэтому:
+Источник данных абстрагирован интерфейсом `ListingProvider`
+(`app/collectors/base.py`) — реальный скрейпинг avito.ru нарушает Условия
+использования и robots.txt:
 
-- `MockProvider` — детерминированный генератор объявлений для dev/CI/демо
-  (используется по умолчанию, `LISTING_PROVIDER=mock`). Позволяет
-  прогонять весь пайплайн (сбор → дедуп → проверки → скоринг) без внешних
-  зависимостей и без юридических рисков.
-- `RestAppProvider` — рабочий скелет интеграции с легальным платным
-  провайдером (rest-app.net / Apify Avito actor). Переключается через
-  `LISTING_PROVIDER=restapp` + `RESTAPP_API_KEY`. Парсер ответа
-  (`parse_restapp_response`) покрыт юнит-тестами.
+| Provider | Статус | Когда включать |
+|---|---|---|
+| `MockProvider` | рабочий, детерминированный | по умолчанию (dev/CI/демо) |
+| `RestAppProvider` | рабочий скелет + тест парсера | `LISTING_PROVIDER=restapp` + `RESTAPP_API_KEY` |
+| `ApifyProvider` | явная заглушка (`NotImplementedError`) | нужен реальный Apify actor run |
+| `AvitoOfficialProvider` | намеренно нерабочий | у Авито нет публичного API поиска чужих объявлений |
 
-## Модель данных (ER)
+## Модель данных (ER, ключевые сущности)
 
 ```mermaid
 erDiagram
+    Users ||--o{ SavedFilters : owns
+    Users ||--o{ Alerts : subscribes
+    Users ||--o| Subscriptions : has
+    Users ||--o{ ImeiChecks : requests
     Sellers ||--o{ Listings : posts
     Listings ||--o{ PriceHistory : tracks
     Listings ||--o| ListingChecks : evaluated_by
     SavedFilters ||--o{ Alerts : triggers
-    CollectionJobs {
-        string id PK
-        string user_id
-        json params
-        string status
-        int result_count
-    }
 ```
 
-- **Listings** — объявление; `avito_id` уникален, это ключ дедупликации.
-- **PriceHistory** — запись добавляется при первом сохранении объявления и
-  при каждом изменении цены.
-- **ListingChecks** — результат асинхронных проверок (OCR/IMEI/iCloud) +
-  расчётный `score`/`market_price_estimate`/`max_buy_price`/`expected_profit`.
-- **SavedFilters / Alerts** — сохранённые поисковые запросы пользователя и
-  подписки на новые объявления по ним (используются `Celery beat`'ом).
-- **CollectionJobs** — асинхронные задания, создаваемые `POST /api/search`.
+- **Users** — email/пароль (bcrypt), роль `user`/`admin`, настройки
+  уведомлений (email/Telegram, частота, согласие — FZ-152/GDPR).
+- **Listings** — `avito_id` уникален (ключ дедупликации), плюс `brand`,
+  `condition_key` (excellent/good/fair/parts — как в чек-листе фронтенда),
+  `status` (active/reserved/removed).
+- **ListingChecks** — синхронный чек-лист/скоринг (`app/services/evaluation.py`,
+  формулы «max_buy_price/expected_profit» как MVP-версия расчёта).
+- **Subscriptions** — план/статус биллинга.
+- **ImeiChecks** — `tier` (free/paid), `status`, `result` (JSON: tier1
+  heuristic + опционально tier2 от провайдера).
+- **SavedFilters / Alerts** — сохранённые поиски и подписки на уведомления
+  (`consent`, `last_notified_at` — использует `Celery beat`).
 
-Миграция: `alembic/versions/0001_initial.py`.
+## Price Engine
 
-## Пайплайн сбора данных
-
-1. `Celery beat` каждые `COLLECTION_INTERVAL_SECONDS` (по умолчанию 60)
-   запускает `dispatch_active_filters` — превращает каждый активный
-   `SavedFilter` в `CollectionJob` и ставит `run_collection_job` в очередь.
-   `POST /api/search` делает то же самое по запросу пользователя.
-2. `run_collection_job(job_id)`:
-   - помечает job `running`;
-   - вызывает `provider.search(params)` — получает список «сырых»
-     объявлений;
-   - для каждого — `upsert_listing()`: **дедупликация по `avito_id`**
-     (найти-или-создать), обновление изменившихся полей, запись в
-     `PriceHistory` при изменении цены;
-   - на каждое объявление ставит `check_listing.delay(listing_id)`;
-   - помечает job `completed`/`failed` с диагностикой в `error`.
-3. `check_listing(listing_id)` → `evaluate_listing()`:
-   - OCR по фото (стаб — интерфейс готов, реализация Tesseract подключается
-     отдельно) → извлечение IMEI из текста/OCR → проверка формата;
-   - эвристика статуса iCloud по ключевым словам в тексте/OCR;
-   - `estimate_market_price()` — медиана цен сравнимых активных объявлений
-     (та же модель+память+город за `MARKET_LOOKBACK_DAYS` дней, с
-     постепенным расширением выборки при нехватке данных, `None` если
-     сравнивать не с чем);
-   - `calculate_profit()` — по формулам ниже;
-   - `score_listing()` — 11-пунктовый чек-лист (+1/0/-1 за критерий,
-     критический дефект — iCloud-блокировка, «после воды» и т.п. —
-     обнуляет итог сверху);
-   - результат сохраняется в `ListingChecks`.
-
-Все стадии не падают при отсутствии данных: неизвестный признак — `None`,
-рыночная цена без сравнимых объявлений — `None` → прибыль тоже `None`, а
-не ошибка.
-
-## Формулы
+`GET /api/v1/deal/{id}` пересчитывает на лету (для одного объявления это
+дёшево); `GET /api/v1/admin/listings/export.csv` — пакетно:
 
 ```
-max_buy_price   = market_price − desired_profit − expenses
-expected_profit = market_price − listing_price − expenses
+market_price        = взвешенная медиана цен сравнимых активных объявлений
+                       (та же модель; вес = recency × region × memory × condition)
+expected_sale_price  = market_price × EXPECTED_SALE_FACTOR         (по умолчанию 0.97)
+maximum_buy_price    = expected_sale_price − repair_cost − desired_profit
+roi                  = (expected_sale_price − price − repair_cost) / price
+liquidity_score      = base(популярная модель? 70 : 40) + bonus(до +30 за цену ниже рынка)
+deal_score           = clamp( W_roi·roi[-100..100] + W_liquidity·liquidity, 0..100 )
+                        capped ≤ 20 при критическом риске (iCloud-блок, вода, «не работает»)
 ```
 
-`market_price` — медиана цен сравнимых активных объявлений;
-`expenses` — `DEFAULT_EXPECTED_COSTS` (настраиваемая константа, ₽);
-`desired_profit` — 0 по умолчанию (используется при построении `max_buy_price`
-как верхней границы закупочной цены).
+Все коэффициенты — в `app/config.py` / `.env`
+(`EXPECTED_SALE_FACTOR`, `REPAIR_COST_DEFAULT`, `DESIRED_PROFIT_DEFAULT`,
+`DEAL_SCORE_WEIGHT_ROI`, `DEAL_SCORE_WEIGHT_LIQUIDITY`, `*_LIQUIDITY_BASE`).
 
-Скоринг — сумма баллов по 11 критериям (цена ниже рынка, популярность
-модели, состояние корпуса, экран, батарея, Face ID, камера, сеть, IMEI,
-отсутствие iCloud-блока, адекватность продавца), каждый `+1/0/-1`;
-критический дефект (iCloud-блок, «после воды», «не включается») ограничивает
-итог сверху нулём независимо от суммы.
+## Анализ текста/фото объявления
 
-## API
+`app/services/text_risk.py::KeywordTextAnalyzer` — regex/keyword-правила по
+описанию объявления, возвращают метки `risk:WaterDamage`, `risk:Cracked`,
+`risk:ActivationLock`, `risk:NoBox`, `risk:ScreenReplaced`, `risk:NotWorking`
+и вероятную причину низкой цены (`reason:QuickSale`, `reason:Relocating`,
+`reason:UpgradedPhone`, `reason:NeedsMoney`). Оба анализатора (текст и фото)
+оформлены как `Protocol`-интерфейсы — `TextAnalyzer`/`ImageAnalyzer` — чтобы
+позже подставить ML-модель вместо правил без изменения вызывающего кода.
+`app/services/image_risk.py::PlaceholderImageAnalyzer` — явная заглушка
+(computer vision не подключён), возвращает `status="not_implemented"`, а не
+выдуманный результат.
 
-Аутентификация — заглушка: заголовок `X-User-Id` (в проде заменяется на
-JWT/сессии); без заголовка все пользователи делят анонимного пользователя.
+## IMEI-проверки (двухуровневые)
 
-### `POST /api/search`
-Запускает асинхронный сбор по фильтрам. Тело — `SearchRequest`
-(`city`, `model`, `storage_gb`, `price_min`, `price_max`, `condition`,
-`keywords`, `date_from`, `date_to`, `limit`). Возвращает `202` с
-`{job_id, status}`.
+1. **Tier 1 (бесплатно, мгновенно)** — формат (15 цифр) + контрольная сумма
+   Luhn (`app/services/imei_engine.py`) — реальный алгоритм, не заглушка.
+2. **Tier 2 (платно)** — вызывается автоматически, если tier 1 не прошёл
+   Luhn-проверку, либо если пользователь явно запросил `force_paid_tier`.
+   Провайдер — `ImeiProvider` Strategy: `MockImeiProvider` (по умолчанию,
+   детерминированный) или `ImeiOrgProvider` (скелет реального HTTP-вызова,
+   `IMEI_PROVIDER=imei_org` + `IMEI_ORG_API_KEY`).
+3. **Контроль бюджета**: не более `IMEI_REQUESTS_PER_HOUR` платных вызовов в
+   час (считается по `imei_checks.completed_at`); при превышении задача
+   ретраится с backoff вместо немедленного вызова платного API.
 
-### `GET /api/search/{job_id}`
-Статус задания: `pending` → `running` → `completed`/`failed`,
-`result_count`, `error`. `404`, если job не найден.
+`POST /api/v1/imei-check/request` → `202` с записью в статусе `pending`,
+после отработки очереди (в dev/тестах — синхронно) — `completed`/`failed`.
 
-### `GET /api/listings`
-Параметры: `city`, `model`, `storage_gb`, `price_min`, `price_max`,
-`date_from`, `date_to`, `min_score`, `min_profit`, `sort`
-(`price|-price|date|-date|score|-score|profit|-profit`), `page`,
-`page_size`. Возвращает `{items, total, page, page_size}`.
+## Аутентификация, роли, биллинг, уведомления
 
-### `GET /api/listings/{id}`
-Полная карточка объявления: атрибуты, продавец, история цены (через
-связь), вложенный объект `check` (проверки + `market_analysis`).
-`404`, если не найдено.
+- **JWT**: `POST /api/v1/user/register` / `login` возвращают
+  `{access_token, user}`; защищённые эндпоинты ждут `Authorization: Bearer …`.
+  Поиск/листинг/детали объявления/цены — публичны (как «общедоступные функции»
+  в исходном ТЗ), остальное требует токена; `/api/v1/admin/*` — роль `admin`.
+- **Биллинг**: `GET /api/v1/billing/status`, `POST /api/v1/billing/webhook` —
+  через `BillingProvider` Strategy (`NullBillingProvider` — placeholder,
+  который просто доверяет полям вебхука; реальный Stripe/Paddle/ЮKassa
+  подключается заменой одного класса).
+- **Уведомления**: `POST /api/v1/subscribe-notifications` требует явного
+  `consent: true` (FZ-152/GDPR). `Celery beat` каждые
+  `NOTIFICATION_CHECK_INTERVAL_SECONDS` находит новые объявления по каждому
+  активному подписанному фильтру и шлёт через `NotificationSender`
+  (`TelegramSender` — реальный вызов Bot API, если задан `TELEGRAM_BOT_TOKEN`,
+  иначе лог вместо отправки; `EmailSender` — пока только лог).
 
-### `GET /api/filters`, `POST /api/filters`, `GET/PUT/DELETE /api/filters/{id}`
-CRUD сохранённых фильтров пользователя (`name` + `params: SearchRequest`).
+## Rate limiting и соответствие FZ-152/GDPR
 
-### `POST /api/alerts`
-Подписка на оповещения о новых объявлениях по сохранённому фильтру
-(`filter_id`, `channel: email|telegram`, `destination`). Также
-`GET /api/alerts` и `DELETE /api/alerts/{id}`.
+- `RateLimitMiddleware` — in-process sliding window (замена на Redis-лимитер
+  или `limit_req` в Nginx для мультипроцессного продакшена отмечена в коде),
+  100 запросов/мин по умолчанию, 30/мин для `/api/v1/admin/*`
+  (`RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_ADMIN_PER_MINUTE`,
+  `RATE_LIMIT_ENABLED=false` в тестах).
+- `STORE_RAW_LISTING_CONTENT` — при `false` `upsert_listing()` не сохраняет
+  текст объявления/фото/сырой JSON провайдера, только структурированные поля
+  (модель, цена, город и т.д.) — минимизация избыточных данных.
+- Секреты — только через `.env`/переменные окружения, не в репозитории.
 
-### `GET /api/stats`
-Агрегаты по модели/городу: `count`, `avg_price`, `median_price`,
-`min_price`, `max_price`. Пустой набор данных → `{"items": []}`, не ошибка.
+## API (актуальный список, `/api/v1/*`)
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/api/v1/user/register`, `/login` | регистрация/вход, возвращают JWT |
+| GET/PUT | `/api/v1/user`, `/api/v1/user/settings` | профиль и настройки уведомлений |
+| POST | `/api/v1/search` | асинхронный сбор объявлений по фильтрам → `job_id` |
+| GET | `/api/v1/search/{job_id}` | статус задания |
+| GET | `/api/v1/listings` | список с фильтрами/сортировкой/пагинацией |
+| GET | `/api/v1/listings/{id}` | карточка объявления |
+| GET | `/api/v1/deal/{id}` | карточка + Price Engine + чек-лист + риски |
+| GET/POST/PUT/DELETE | `/api/v1/filters` | сохранённые фильтры пользователя |
+| POST/GET/DELETE | `/api/v1/subscribe-notifications` | подписка на уведомления по фильтру |
+| POST | `/api/v1/imei-check/request` | двухуровневая IMEI-проверка (очередь) |
+| GET | `/api/v1/imei-check/{id}` | результат проверки |
+| GET | `/api/v1/billing/status`, POST `/webhook` | статус подписки, приём вебхука |
+| GET | `/api/v1/admin/users`, `/stats`, `/listings/export.csv` | админ-панель (роль admin) |
+| GET | `/api/v1/stats` | агрегаты цен по модели/городу |
+| GET | `/docs`, `/api-docs`, `/openapi.json` | Swagger UI / OpenAPI-схема |
+
+Полная схема — `openapi.yaml` в корне репозитория (регенерируется
+`python -m scripts.export_openapi`) и `Postman_collection.json` с примерами
+запросов по всем разделам.
 
 ## Запуск
 
 ```bash
 cp .env.example .env
 docker compose up --build
-# API:    http://localhost:8000/docs
-# worker + beat поднимаются отдельными сервисами в том же compose-файле
+# API:      http://localhost:8000/docs  (или /api-docs)
+# worker + beat — отдельные сервисы в том же docker-compose.yml
 ```
 
 Локально без Docker:
@@ -177,8 +228,12 @@ docker compose up --build
 ```bash
 pip install -r requirements-dev.txt
 alembic upgrade head
+python -m scripts.seed        # демо-админ/пользователь + ~45 объявлений
 uvicorn app.main:app --reload
 ```
+
+Демо-аккаунты после `scripts/seed.py`: `admin@phonescout.dev` / `admin12345`
+(роль admin), `demo@phonescout.dev` / `demo12345`.
 
 ## Тесты
 
@@ -186,41 +241,48 @@ uvicorn app.main:app --reload
 pytest --cov=app
 ```
 
-Тесты используют файловый SQLite (см. `conftest.py`) и
-`CELERY_TASK_ALWAYS_EAGER=true`, поэтому весь пайплайн — от `POST /api/search`
-до сохранённых `Listings`/`ListingChecks` — прогоняется синхронно, без
-поднятия Postgres/Redis. Покрытие:
+125+ тестов, включая:
 
-- `test_scoring.py`, `test_profit.py`, `test_market.py` — формулы и
-  граничные случаи (нет рыночных данных, критический дефект и т.д.);
-- `test_dedup.py` — дедупликация по `avito_id`, история цен;
-- `test_icloud_heuristic.py`, `test_imei.py` — эвристики проверок;
-- `test_restapp_parser.py` — парсинг ответа стороннего провайдера
-  (в т.ч. неполные/битые записи);
-- `test_evaluation.py` — сквозной расчёт score/profit на реальных данных
-  в БД;
-- `test_api_*.py` — эндпойнты: валидация, 404 на отсутствующие данные,
-  пагинация/фильтры/сортировка, CRUD фильтров и алертов;
-- `test_api_search.py::test_search_job_collects_and_persists_at_least_100_listings` —
-  прогоняет `POST /api/search` с `limit=120` и проверяет, что все 120
-  объявлений сохранены и видны через `/api/listings` (критерий приёмки:
-  ≥100 объявлений за запуск), плюс отдельный тест на дедупликацию при
-  повторном запуске того же поиска.
+- **Price Engine** (`test_price_engine.py`) — взвешенная медиана, формулы
+  Expected Sale/Max Buy Price, ограничение Deal Score критическим риском;
+- **IMEI** (`test_imei_engine.py`, `test_imei_provider_contract.py`,
+  `test_api_imei.py`) — Luhn-проверка, контрактный тест мок-провайдера
+  (детерминированный ответ на фиксированный IMEI), сквозной сценарий очереди
+  через API (free tier / эскалация в paid tier / scoping по владельцу);
+- **Auth/роли** (`test_api_auth.py`, `test_api_admin.py`) — регистрация,
+  дубликат email, неверный пароль, `401` без токена, `403` без роли admin;
+- **Текстовый анализ рисков** (`test_text_risk.py`);
+- **Rate limiter** (`test_rate_limiter.py`) — юнит-тест лимитера отдельно от
+  HTTP-стека (в самих API-тестах лимитер выключен через `RATE_LIMIT_ENABLED=false`);
+- **GDPR-флаг** (`test_gdpr_flag.py`) — `STORE_RAW_LISTING_CONTENT=false`
+  блокирует сохранение текста/фото;
+- **Уведомления** (`test_notifications_task.py`, `test_api_notifications.py`) —
+  подписка требует `consent`, рассылка находит только новые объявления;
+- **Биллинг** (`test_api_billing.py`) — статус по умолчанию `free`, вебхук
+  обновляет план/статус;
+- сквозной приёмочный тест
+  `test_api_search.py::test_search_job_collects_and_persists_at_least_100_listings`
+  — `POST /api/v1/search` с `limit=120` сохраняет все 120 объявлений и они
+  видны через `/api/v1/listings` (критерий приёмки ≥100 объявлений за запуск).
 
 ## CI/CD
 
-`.github/workflows/ci.yml`: `ruff check` → `pytest --cov` → `docker build`
-→ (на `main`) публикация образа в `ghcr.io/<repo>:dev`. Реальный деплой в
-конкретную dev-инфраструктуру (k8s/VM) подключается отдельным шагом,
-который забирает этот тег.
+`.github/workflows/ci.yml`: `ruff check` → (`pytest --cov` и проверка
+миграций `alembic upgrade head` / `downgrade base` — параллельно) → `docker
+build` → на `main` публикация `ghcr.io/<repo>:dev`.
 
 ## Известные ограничения / TODO
 
-- OCR (`app/checks/ocr.py`) и проверка IMEI во внешнем реестре
-  (`app/checks/imei.py::verify_imei`) — стабы с явным контрактом
-  (`None` = «не проверено»); интеграция с Tesseract/внешним API
-  подключается без изменения вызывающего кода.
-- `RestAppProvider` не покрыт live-тестами (требует платного ключа) —
-  покрыт юнит-тестом парсера ответа.
-- Реальный скрейпинг avito.ru намеренно не реализован — противоречит
-  Условиям использования и robots.txt сайта; см. `RestAppProvider`.
+- **OCR/фото** (`app/services/image_risk.py`) и **ML-анализ текста** —
+  явные заглушки за `Protocol`-интерфейсом; реализация подключается без
+  изменения вызывающего кода.
+- **`ApifyProvider` / `AvitoOfficialProvider`** — документированные
+  заглушки (`NotImplementedError`): Apify требует реальный actor run,
+  официальный Avito API не имеет публичного поиска чужих объявлений.
+- **Биллинг** — `NullBillingProvider` доверяет вебхуку как есть; реальная
+  интеграция (Stripe/Paddle/ЮKassa) требует проверки подписи запроса.
+- **Rate limiter** — in-process (не переживает рестарт/не шарится между
+  репликами); для прод-масштаба — Redis-лимитер или Nginx `limit_req`.
+- **Terraform** (`terraform/main.tf`) — только заготовка структуры
+  (переменные, провайдер), без реальных ресурсов конкретного облака.
+- **Email-уведомления** — только логируются, SMTP/провайдер не подключён.

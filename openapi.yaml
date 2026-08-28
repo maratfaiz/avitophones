@@ -1,0 +1,1953 @@
+openapi: 3.1.0
+info:
+  title: AvitoPhones API
+  version: 0.1.0
+paths:
+  /api/v1/search:
+    post:
+      tags:
+      - search
+      summary: Start Search
+      description: 'Kicks off an asynchronous search against the configured listing
+
+        provider for the given filters. Returns a job id immediately; poll
+
+        GET /api/v1/search/{job_id} for status, then GET /api/v1/listings for
+
+        results. Public (no login required) so browsing works without an
+
+        account; attributed to the caller when a valid token is presented.'
+      operationId: start_search_api_v1_search_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchJobResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/search/{job_id}:
+    get:
+      tags:
+      - search
+      summary: Get Search Status
+      operationId: get_search_status_api_v1_search__job_id__get
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatusResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/listings:
+    get:
+      tags:
+      - listings
+      summary: List Listings
+      operationId: list_listings_api_v1_listings_get
+      parameters:
+      - name: city
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+      - name: brand
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Brand
+      - name: model
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+      - name: condition_key
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition Key
+      - name: storage_gb
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Storage Gb
+      - name: price_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Price Min
+      - name: price_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Price Max
+      - name: date_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Date From
+      - name: date_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Date To
+      - name: min_score
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Min Score
+      - name: min_profit
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Min Profit
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          default: -date
+          title: Sort
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/listings/{listing_id}:
+    get:
+      tags:
+      - listings
+      summary: Get Listing
+      operationId: get_listing_api_v1_listings__listing_id__get
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Listing Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/filters:
+    get:
+      tags:
+      - filters
+      summary: List Filters
+      operationId: list_filters_api_v1_filters_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SavedFilterOut'
+                type: array
+                title: Response List Filters Api V1 Filters Get
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - filters
+      summary: Create Filter
+      operationId: create_filter_api_v1_filters_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedFilterCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilterOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/filters/{filter_id}:
+    get:
+      tags:
+      - filters
+      summary: Get Filter
+      operationId: get_filter_api_v1_filters__filter_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: filter_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Filter Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilterOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - filters
+      summary: Update Filter
+      operationId: update_filter_api_v1_filters__filter_id__put
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: filter_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Filter Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedFilterUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilterOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - filters
+      summary: Delete Filter
+      operationId: delete_filter_api_v1_filters__filter_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: filter_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Filter Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/stats:
+    get:
+      tags:
+      - stats
+      summary: Get Stats
+      operationId: get_stats_api_v1_stats_get
+      parameters:
+      - name: city
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+      - name: model
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/user/register:
+    post:
+      tags:
+      - user
+      summary: Register
+      operationId: register_api_v1_user_register_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/user/login:
+    post:
+      tags:
+      - user
+      summary: Login
+      operationId: login_api_v1_user_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/user:
+    get:
+      tags:
+      - user
+      summary: Get Me
+      operationId: get_me_api_v1_user_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/user/settings:
+    put:
+      tags:
+      - user
+      summary: Update Settings
+      operationId: update_settings_api_v1_user_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/subscribe-notifications:
+    get:
+      tags:
+      - notifications
+      summary: List Notification Subscriptions
+      operationId: list_notification_subscriptions_api_v1_subscribe_notifications_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/NotificationSubscriptionOut'
+                type: array
+                title: Response List Notification Subscriptions Api V1 Subscribe Notifications
+                  Get
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - notifications
+      summary: Subscribe Notifications
+      description: 'Binds a Telegram/email destination to a saved filter, so a background
+
+        job can alert the user about new matching listings. Requires explicit
+
+        consent (FZ-152/GDPR) - validated on the request schema.'
+      operationId: subscribe_notifications_api_v1_subscribe_notifications_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscribeNotificationRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSubscriptionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/subscribe-notifications/{subscription_id}:
+    delete:
+      tags:
+      - notifications
+      summary: Delete Notification Subscription
+      operationId: delete_notification_subscription_api_v1_subscribe_notifications__subscription_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: subscription_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Subscription Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/deal/{listing_id}:
+    get:
+      tags:
+      - deal
+      summary: Get Deal
+      description: 'Everything a perekup needs to decide on one listing: the listing
+
+        itself, the 6-item verification checklist, text-derived risk flags and
+
+        likely reason for the price, and the full Price Engine breakdown
+
+        (Market Price, Expected Sale Price, Maximum Buy Price, Deal Score,
+
+        Liquidity Score).'
+      operationId: get_deal_api_v1_deal__listing_id__get
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Listing Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/imei-check/request:
+    post:
+      tags:
+      - imei
+      summary: Request Imei Check
+      description: 'Queues a two-tier IMEI check: a free heuristic runs first; a paid
+
+        provider lookup follows automatically if that looks suspicious, or
+
+        immediately if the caller opts in via force_paid_tier - subject to the
+
+        hourly paid-tier budget (see app.services.imei_engine).'
+      operationId: request_imei_check_api_v1_imei_check_request_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImeiCheckRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImeiCheckOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/imei-check/{check_id}:
+    get:
+      tags:
+      - imei
+      summary: Get Imei Check
+      operationId: get_imei_check_api_v1_imei_check__check_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: check_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Check Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImeiCheckOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/billing/status:
+    get:
+      tags:
+      - billing
+      summary: Get Billing Status
+      operationId: get_billing_status_api_v1_billing_status_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingStatusOut'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/billing/webhook:
+    post:
+      tags:
+      - billing
+      summary: Billing Webhook
+      description: 'Generic billing-provider webhook receiver, abstracted behind
+
+        BillingProvider so swapping in Stripe/Paddle/ЮKassa later only means
+
+        implementing a new provider, not rewriting this endpoint.'
+      operationId: billing_webhook_api_v1_billing_webhook_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingWebhookPayload'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Billing Webhook Api V1 Billing Webhook Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/users:
+    get:
+      tags:
+      - admin
+      summary: List Users
+      operationId: list_users_api_v1_admin_users_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminUserOut'
+                title: Response List Users Api V1 Admin Users Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/stats:
+    get:
+      tags:
+      - admin
+      summary: Get Stats
+      operationId: get_stats_api_v1_admin_stats_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStatsOut'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/listings/export.csv:
+    get:
+      tags:
+      - admin
+      summary: Export Listings Csv
+      description: 'Batch Price Engine export for the admin panel: deal/liquidity
+        score
+
+        and every price metric, one row per listing.'
+      operationId: export_listings_csv_api_v1_admin_listings_export_csv_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 5000
+          minimum: 1
+          default: 500
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/plain:
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /healthz:
+    get:
+      tags:
+      - system
+      summary: Healthz
+      operationId: healthz_healthz_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Healthz Healthz Get
+components:
+  schemas:
+    AdminStatsOut:
+      properties:
+        users_total:
+          type: integer
+          title: Users Total
+        listings_total:
+          type: integer
+          title: Listings Total
+        listings_active:
+          type: integer
+          title: Listings Active
+        collection_jobs_pending:
+          type: integer
+          title: Collection Jobs Pending
+        imei_checks_pending:
+          type: integer
+          title: Imei Checks Pending
+        alerts_active:
+          type: integer
+          title: Alerts Active
+      type: object
+      required:
+      - users_total
+      - listings_total
+      - listings_active
+      - collection_jobs_pending
+      - imei_checks_pending
+      - alerts_active
+      title: AdminStatsOut
+    AdminUserOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        email:
+          type: string
+          title: Email
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        role:
+          type: string
+          title: Role
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - email
+      - role
+      - created_at
+      title: AdminUserOut
+    BillingStatusOut:
+      properties:
+        plan:
+          type: string
+          title: Plan
+        status:
+          type: string
+          title: Status
+        current_period_end:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Current Period End
+      type: object
+      required:
+      - plan
+      - status
+      title: BillingStatusOut
+    BillingWebhookPayload:
+      properties:
+        type:
+          type: string
+          title: Type
+        user_id:
+          type: integer
+          title: User Id
+        plan:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+        status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
+        current_period_end:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Current Period End
+      additionalProperties: true
+      type: object
+      required:
+      - type
+      - user_id
+      title: BillingWebhookPayload
+    ChecklistItemOut:
+      properties:
+        key:
+          type: string
+          title: Key
+        label:
+          type: string
+          title: Label
+        ok:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Ok
+      type: object
+      required:
+      - key
+      - label
+      title: ChecklistItemOut
+    DealOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        avito_id:
+          type: string
+          title: Avito Id
+        title:
+          type: string
+          title: Title
+        price:
+          type: string
+          title: Price
+        currency:
+          type: string
+          title: Currency
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        brand:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Brand
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+        storage_gb:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Storage Gb
+        condition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition
+        condition_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition Key
+        status:
+          type: string
+          title: Status
+        posted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Posted At
+        has_photos:
+          type: boolean
+          title: Has Photos
+        images:
+          items:
+            type: string
+          type: array
+          title: Images
+        check:
+          anyOf:
+          - $ref: '#/components/schemas/ListingCheckOut'
+          - type: 'null'
+        url:
+          type: string
+          title: Url
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        category:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Category
+        region:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Color
+        delivery_available:
+          type: boolean
+          title: Delivery Available
+        seller:
+          anyOf:
+          - $ref: '#/components/schemas/SellerOut'
+          - type: 'null'
+        price_engine:
+          $ref: '#/components/schemas/PriceEngineOut'
+        risks:
+          items:
+            type: string
+          type: array
+          title: Risks
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        checklist:
+          items:
+            $ref: '#/components/schemas/ChecklistItemOut'
+          type: array
+          title: Checklist
+      type: object
+      required:
+      - id
+      - avito_id
+      - title
+      - price
+      - currency
+      - status
+      - has_photos
+      - url
+      - delivery_available
+      - price_engine
+      title: DealOut
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    ImeiCheckOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        imei:
+          type: string
+          title: Imei
+        listing_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Listing Id
+        tier:
+          type: string
+          title: Tier
+        status:
+          type: string
+          title: Status
+        result:
+          type: object
+          title: Result
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+      type: object
+      required:
+      - id
+      - imei
+      - tier
+      - status
+      - result
+      - created_at
+      title: ImeiCheckOut
+    ImeiCheckRequest:
+      properties:
+        imei:
+          type: string
+          title: Imei
+        listing_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Listing Id
+        force_paid_tier:
+          type: boolean
+          title: Force Paid Tier
+          default: false
+      type: object
+      required:
+      - imei
+      title: ImeiCheckRequest
+    JobStatusResponse:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        status:
+          type: string
+          title: Status
+        result_count:
+          type: integer
+          title: Result Count
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finished At
+      type: object
+      required:
+      - job_id
+      - status
+      - result_count
+      - created_at
+      title: JobStatusResponse
+    ListingCheckOut:
+      properties:
+        score:
+          type: integer
+          title: Score
+        critical_fail:
+          type: boolean
+          title: Critical Fail
+        issues:
+          items:
+            type: string
+          type: array
+          title: Issues
+        has_photos:
+          type: boolean
+          title: Has Photos
+        imei_valid:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Imei Valid
+        icloud_locked:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Icloud Locked
+        screen_original:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Screen Original
+        battery_health:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Battery Health
+        face_id_ok:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Face Id Ok
+        camera_ok:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Camera Ok
+        network_ok:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Network Ok
+        seller_ok:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Seller Ok
+        market_price_estimate:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Market Price Estimate
+        max_buy_price:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Max Buy Price
+        expected_profit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Expected Profit
+        computed_at:
+          type: string
+          format: date-time
+          title: Computed At
+      type: object
+      required:
+      - score
+      - critical_fail
+      - issues
+      - has_photos
+      - computed_at
+      title: ListingCheckOut
+    ListingDetailOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        avito_id:
+          type: string
+          title: Avito Id
+        title:
+          type: string
+          title: Title
+        price:
+          type: string
+          title: Price
+        currency:
+          type: string
+          title: Currency
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        brand:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Brand
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+        storage_gb:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Storage Gb
+        condition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition
+        condition_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition Key
+        status:
+          type: string
+          title: Status
+        posted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Posted At
+        has_photos:
+          type: boolean
+          title: Has Photos
+        images:
+          items:
+            type: string
+          type: array
+          title: Images
+        check:
+          anyOf:
+          - $ref: '#/components/schemas/ListingCheckOut'
+          - type: 'null'
+        url:
+          type: string
+          title: Url
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        category:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Category
+        region:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Color
+        delivery_available:
+          type: boolean
+          title: Delivery Available
+        seller:
+          anyOf:
+          - $ref: '#/components/schemas/SellerOut'
+          - type: 'null'
+      type: object
+      required:
+      - id
+      - avito_id
+      - title
+      - price
+      - currency
+      - status
+      - has_photos
+      - url
+      - delivery_available
+      title: ListingDetailOut
+    ListingListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ListingOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: ListingListResponse
+    ListingOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        avito_id:
+          type: string
+          title: Avito Id
+        title:
+          type: string
+          title: Title
+        price:
+          type: string
+          title: Price
+        currency:
+          type: string
+          title: Currency
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        brand:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Brand
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+        storage_gb:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Storage Gb
+        condition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition
+        condition_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition Key
+        status:
+          type: string
+          title: Status
+        posted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Posted At
+        has_photos:
+          type: boolean
+          title: Has Photos
+        images:
+          items:
+            type: string
+          type: array
+          title: Images
+        check:
+          anyOf:
+          - $ref: '#/components/schemas/ListingCheckOut'
+          - type: 'null'
+      type: object
+      required:
+      - id
+      - avito_id
+      - title
+      - price
+      - currency
+      - status
+      - has_photos
+      title: ListingOut
+    NotificationSubscriptionOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        filter_id:
+          type: integer
+          title: Filter Id
+        channel:
+          type: string
+          title: Channel
+        destination:
+          type: string
+          title: Destination
+        is_active:
+          type: boolean
+          title: Is Active
+        consent:
+          type: boolean
+          title: Consent
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        last_notified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Notified At
+      type: object
+      required:
+      - id
+      - filter_id
+      - channel
+      - destination
+      - is_active
+      - consent
+      - created_at
+      title: NotificationSubscriptionOut
+    PriceEngineOut:
+      properties:
+        market_price:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Market Price
+        expected_sale_price:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Expected Sale Price
+        maximum_buy_price:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Maximum Buy Price
+        deal_score:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Deal Score
+        liquidity_score:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Liquidity Score
+      type: object
+      title: PriceEngineOut
+    SavedFilterCreate:
+      properties:
+        name:
+          type: string
+          title: Name
+        params:
+          $ref: '#/components/schemas/SearchRequest'
+      type: object
+      required:
+      - name
+      - params
+      title: SavedFilterCreate
+    SavedFilterOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        name:
+          type: string
+          title: Name
+        params:
+          type: object
+          title: Params
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - name
+      - params
+      - is_active
+      - created_at
+      - updated_at
+      title: SavedFilterOut
+    SavedFilterUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        params:
+          anyOf:
+          - $ref: '#/components/schemas/SearchRequest'
+          - type: 'null'
+        is_active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Active
+      type: object
+      title: SavedFilterUpdate
+    SearchJobResponse:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        status:
+          type: string
+          title: Status
+      type: object
+      required:
+      - job_id
+      - status
+      title: SearchJobResponse
+    SearchRequest:
+      properties:
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+        storage_gb:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Storage Gb
+        price_min:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Price Min
+        price_max:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Price Max
+        condition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Condition
+        keywords:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Keywords
+        date_from:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Date From
+        date_to:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Date To
+        limit:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          title: Limit
+          default: 50
+      type: object
+      title: SearchRequest
+    SellerOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        avito_seller_id:
+          type: string
+          title: Avito Seller Id
+        seller_type:
+          type: string
+          title: Seller Type
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        rating:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Rating
+        reviews_count:
+          type: integer
+          title: Reviews Count
+        registration_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Registration Date
+      type: object
+      required:
+      - id
+      - avito_seller_id
+      - seller_type
+      - reviews_count
+      title: SellerOut
+    StatsItem:
+      properties:
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        count:
+          type: integer
+          title: Count
+        avg_price:
+          type: string
+          title: Avg Price
+        median_price:
+          type: string
+          title: Median Price
+        min_price:
+          type: string
+          title: Min Price
+        max_price:
+          type: string
+          title: Max Price
+      type: object
+      required:
+      - model
+      - city
+      - count
+      - avg_price
+      - median_price
+      - min_price
+      - max_price
+      title: StatsItem
+    StatsResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StatsItem'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: StatsResponse
+    SubscribeNotificationRequest:
+      properties:
+        filter_id:
+          type: integer
+          title: Filter Id
+        channel:
+          type: string
+          title: Channel
+        destination:
+          type: string
+          title: Destination
+        consent:
+          type: boolean
+          title: Consent
+          description: Explicit user consent required by FZ-152/GDPR
+      type: object
+      required:
+      - filter_id
+      - channel
+      - destination
+      - consent
+      title: SubscribeNotificationRequest
+    TokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        user:
+          $ref: '#/components/schemas/UserOut'
+      type: object
+      required:
+      - access_token
+      - user
+      title: TokenResponse
+    UserLoginRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+        password:
+          type: string
+          title: Password
+      type: object
+      required:
+      - email
+      - password
+      title: UserLoginRequest
+    UserOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        email:
+          type: string
+          title: Email
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+        default_city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Default City
+        role:
+          type: string
+          title: Role
+        telegram_chat_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Telegram Chat Id
+        notify_email_enabled:
+          type: boolean
+          title: Notify Email Enabled
+        notify_telegram_enabled:
+          type: boolean
+          title: Notify Telegram Enabled
+        notify_frequency:
+          type: string
+          title: Notify Frequency
+        notifications_consent:
+          type: boolean
+          title: Notifications Consent
+      type: object
+      required:
+      - id
+      - email
+      - role
+      - notify_email_enabled
+      - notify_telegram_enabled
+      - notify_frequency
+      - notifications_consent
+      title: UserOut
+    UserRegisterRequest:
+      properties:
+        name:
+          type: string
+          title: Name
+        email:
+          type: string
+          title: Email
+        password:
+          type: string
+          minLength: 6
+          title: Password
+      type: object
+      required:
+      - name
+      - email
+      - password
+      title: UserRegisterRequest
+    UserSettingsUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+        default_city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Default City
+        telegram_chat_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Telegram Chat Id
+        notify_email_enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Notify Email Enabled
+        notify_telegram_enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Notify Telegram Enabled
+        notify_frequency:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notify Frequency
+        notifications_consent:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Notifications Consent
+      type: object
+      title: UserSettingsUpdate
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    OAuth2PasswordBearer:
+      type: oauth2
+      flows:
+        password:
+          scopes: {}
+          tokenUrl: /api/v1/user/login

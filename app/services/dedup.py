@@ -5,8 +5,12 @@ import datetime as dt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import Listing, ListingStatus, PriceHistory, Seller
 from app.schemas import RawListing
+from app.services.condition import classify_condition
+
+settings = get_settings()
 
 
 def _get_or_create_seller(db: Session, raw: RawListing) -> Seller | None:
@@ -54,24 +58,34 @@ def upsert_listing(db: Session, raw: RawListing) -> tuple[Listing, bool]:
 
     listing.url = raw.url
     listing.title = raw.title
-    listing.description = raw.description
     listing.category = raw.category
     listing.price = raw.price
     listing.currency = raw.currency
     listing.city = raw.city
     listing.region = raw.region
     listing.seller_id = seller.id if seller else None
+    listing.brand = raw.brand
     listing.model = raw.model
     listing.storage_gb = raw.storage_gb
     listing.color = raw.color
     listing.condition = raw.condition
+    listing.condition_key = raw.condition_key or classify_condition(raw.condition)
     listing.has_photos = bool(raw.images)
     listing.delivery_available = raw.delivery_available
-    listing.images = raw.images
-    listing.raw_data = raw.raw_data
     listing.status = ListingStatus.active.value
     listing.posted_at = raw.posted_at
     listing.scraped_at = dt.datetime.now(dt.UTC)
+
+    # FZ-152/GDPR feature flag: when disabled, don't persist raw listing
+    # text/photos/source payload - only the structured fields above.
+    if settings.store_raw_listing_content:
+        listing.description = raw.description
+        listing.images = raw.images
+        listing.raw_data = raw.raw_data
+    else:
+        listing.description = None
+        listing.images = []
+        listing.raw_data = {}
 
     db.flush()
 

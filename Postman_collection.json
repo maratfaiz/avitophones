@@ -1,0 +1,231 @@
+{
+  "info": {
+    "name": "AvitoPhones API",
+    "description": "Example requests for the main AvitoPhones (PhoneScout) endpoints. Set base_url and, after login, jwt_token as collection/environment variables.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000" },
+    { "key": "jwt_token", "value": "" },
+    { "key": "filter_id", "value": "" },
+    { "key": "listing_id", "value": "" },
+    { "key": "job_id", "value": "" },
+    { "key": "imei_check_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/v1/user/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ilya\",\n  \"email\": \"ilya@example.com\",\n  \"password\": \"secret123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/v1/user/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ilya@example.com\",\n  \"password\": \"secret123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get current user",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/user"
+          }
+        },
+        {
+          "name": "Update settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/user/settings",
+            "body": { "mode": "raw", "raw": "{\n  \"default_city\": \"Москва\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Search & Listings",
+      "item": [
+        {
+          "name": "Start search",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/v1/search",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Москва\",\n  \"model\": \"iPhone 13\",\n  \"limit\": 50\n}"
+            }
+          }
+        },
+        {
+          "name": "Search job status",
+          "request": { "method": "GET", "url": "{{base_url}}/api/v1/search/{{job_id}}" }
+        },
+        {
+          "name": "List listings",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/listings?sort=-profit&page=1&page_size=20"
+          }
+        },
+        {
+          "name": "Listing detail",
+          "request": { "method": "GET", "url": "{{base_url}}/api/v1/listings/{{listing_id}}" }
+        },
+        {
+          "name": "Deal (price engine + checklist)",
+          "request": { "method": "GET", "url": "{{base_url}}/api/v1/deal/{{listing_id}}" }
+        },
+        {
+          "name": "Price stats",
+          "request": { "method": "GET", "url": "{{base_url}}/api/v1/stats?model=iPhone 13" }
+        }
+      ]
+    },
+    {
+      "name": "Filters & Notifications",
+      "item": [
+        {
+          "name": "Create filter",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/filters",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"iPhone Moscow\",\n  \"params\": {\"city\": \"Москва\", \"model\": \"iPhone 13\"}\n}"
+            }
+          }
+        },
+        {
+          "name": "List filters",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/filters"
+          }
+        },
+        {
+          "name": "Subscribe to notifications",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/subscribe-notifications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filter_id\": {{filter_id}},\n  \"channel\": \"telegram\",\n  \"destination\": \"@myhandle\",\n  \"consent\": true\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "IMEI checks",
+      "item": [
+        {
+          "name": "Request IMEI check",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/imei-check/request",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"imei\": \"490154203237518\",\n  \"listing_id\": {{listing_id}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Get IMEI check result",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/imei-check/{{imei_check_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Billing",
+      "item": [
+        {
+          "name": "Billing status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/billing/status"
+          }
+        },
+        {
+          "name": "Billing webhook (dev)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/v1/billing/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"subscription.updated\",\n  \"user_id\": 1,\n  \"plan\": \"pro\",\n  \"status\": \"active\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/admin/users"
+          }
+        },
+        {
+          "name": "System stats",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/admin/stats"
+          }
+        },
+        {
+          "name": "Export listings CSV (Price Engine)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/v1/admin/listings/export.csv"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ def _seed_listing(db_session, avito_id, price, score=None, expected_profit=None,
 
 
 def test_list_listings_empty_returns_empty_page():
-    response = client.get("/api/listings")
+    response = client.get("/api/v1/listings")
     assert response.status_code == 200
     body = response.json()
     assert body["items"] == []
@@ -42,7 +42,7 @@ def test_list_listings_filters_by_price_range(db_session):
     _seed_listing(db_session, "a1", Decimal("20000"))
     _seed_listing(db_session, "a2", Decimal("40000"))
 
-    response = client.get("/api/listings", params={"price_min": 30000})
+    response = client.get("/api/v1/listings", params={"price_min": 30000})
     assert response.status_code == 200
     body = response.json()
     assert body["total"] == 1
@@ -53,7 +53,7 @@ def test_list_listings_pagination(db_session):
     for i in range(5):
         _seed_listing(db_session, f"p{i}", Decimal("10000") + i)
 
-    response = client.get("/api/listings", params={"page": 1, "page_size": 2})
+    response = client.get("/api/v1/listings", params={"page": 1, "page_size": 2})
     body = response.json()
     assert body["total"] == 5
     assert len(body["items"]) == 2
@@ -62,7 +62,7 @@ def test_list_listings_pagination(db_session):
 def test_get_listing_detail(db_session):
     listing = _seed_listing(db_session, "d1", Decimal("15000"), score=7, expected_profit=Decimal("3000"))
 
-    response = client.get(f"/api/listings/{listing.id}")
+    response = client.get(f"/api/v1/listings/{listing.id}")
     assert response.status_code == 200
     body = response.json()
     assert body["avito_id"] == "d1"
@@ -70,5 +70,5 @@ def test_get_listing_detail(db_session):
 
 
 def test_get_listing_detail_missing_returns_404():
-    response = client.get("/api/listings/999999")
+    response = client.get("/api/v1/listings/999999")
     assert response.status_code == 404
